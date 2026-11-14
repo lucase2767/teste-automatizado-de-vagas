@@ -1,0 +1,96 @@
+rep 1 heuristic          J01: 0/9 verdicts, 0/1 relevant quotes, 3.2 s, mode=heuristic
+rep 1 heuristic          J02: 0/7 verdicts, 0/0 relevant quotes, 0.5 s, mode=heuristic
+rep 1 heuristic          J03: 0/6 verdicts, 0/0 relevant quotes, 0.9 s, mode=heuristic
+rep 1 heuristic          J04: 0/12 verdicts, 0/1 relevant quotes, 0.7 s, mode=heuristic
+rep 1 heuristic          J05: 1/10 verdicts, 0/0 relevant quotes, 1.1 s, mode=heuristic
+rep 1 heuristic          J06: 1/10 verdicts, 0/1 relevant quotes, 1.6 s, mode=heuristic
+rep 1 heuristic          J07: 1/7 verdicts, 0/0 relevant quotes, 0.7 s, mode=heuristic
+rep 1 mimo-no-critic     J01: 3/9 verdicts, 4/18 relevant quotes, 154.0 s, mode=llm
+rep 1 mimo-no-critic     J02: 5/7 verdicts, 4/21 relevant quotes, 205.4 s, mode=llm
+rep 1 mimo-no-critic     J03: 5/6 verdicts, 5/18 relevant quotes, 112.1 s, mode=llm
+rep 1 mimo-no-critic     J04: 9/12 verdicts, 10/30 relevant quotes, 135.5 s, mode=llm
+rep 1 mimo-no-critic     J05: 6/10 verdicts, 10/29 relevant quotes, 143.9 s, mode=llm
+rep 1 mimo-no-critic     J06: 1/10 verdicts, 4/40 relevant quotes, 369.2 s, mode=llm
+rep 1 mimo-no-critic     J07: 4/7 verdicts, 3/17 relevant quotes, 73.3 s, mode=llm
+rep 1 mimo-self-critic   J01: 7/9 verdicts, 11/32 relevant quotes, 196.2 s, mode=llm
+rep 1 mimo-self-critic   J02: 1/7 verdicts, 1/19 relevant quotes, 223.7 s, mode=llm
+rep 1 mimo-self-critic   J03: 2/6 verdicts, 1/9 relevant quotes, 89.1 s, mode=llm
+rep 1 mimo-self-critic   J04: 11/12 verdicts, 10/34 relevant quotes, 225.6 s, mode=llm
+rep 1 mimo-self-critic   J05: 5/10 verdicts, 5/35 relevant quotes, 160.1 s, mode=llm
+rep 1 mimo-self-critic   J06: 8/10 verdicts, 5/27 relevant quotes, 230.3 s, mode=llm
+rep 1 mimo-self-critic   J07: 5/7 verdicts, 3/15 relevant quotes, 139.7 s, mode=llm
+rep 1 mimo-gemini-critic J01: 7/9 verdicts, 9/24 relevant quotes, 192.1 s, mode=llm
+rep 1 mimo-gemini-critic J02: 5/7 verdicts, 5/26 relevant quotes, 180.9 s, mode=llm
+rep 1 mimo-gemini-critic J03: 4/6 verdicts, 3/17 relevant quotes, 134.3 s, mode=llm
+rep 1 mimo-gemini-critic J04: 7/12 verdicts, 9/23 relevant quotes, 136.9 s, mode=llm
+rep 1 mimo-gemini-critic J05: 3/10 verdicts, 6/33 relevant quotes, 167.9 s, mode=llm
+rep 1 mimo-gemini-critic J06: 7/10 verdicts, 6/38 relevant quotes, 297.4 s, mode=llm
+rep 1 mimo-gemini-critic J07: 5/7 verdicts, 3/20 relevant quotes, 51.0 s, mode=llm
+rep 2 heuristic          J01: 0/9 verdicts, 0/1 relevant quotes, 0.3 s, mode=heuristic
+rep 2 heuristic          J02: 0/7 verdicts, 0/0 relevant quotes, 0.3 s, mode=heuristic
+rep 2 heuristic          J03: 0/6 verdicts, 0/0 relevant quotes, 0.6 s, mode=heuristic
+rep 2 heuristic          J04: 0/12 verdicts, 0/1 relevant quotes, 0.3 s, mode=heuristic
+rep 2 heuristic          J05: 1/10 verdicts, 0/0 relevant quotes, 0.8 s, mode=heuristic
+rep 2 heuristic          J06: 1/10 verdicts, 0/1 relevant quotes, 1.0 s, mode=heuristic
+rep 2 heuristic          J07: 1/7 verdicts, 0/0 relevant quotes, 0.4 s, mode=heuristic
+rep 2 mimo-no-critic     J01: 3/9 verdicts, 4/19 relevant quotes, 176.4 s, mode=llm
+rep 2 mimo-no-critic     J02: 1/7 verdicts, 1/30 relevant quotes, 245.8 s, mode=llm
+rep 2 mimo-no-critic     J03: 4/6 verdicts, 6/24 relevant quotes, 180.0 s, mode=llm
+rep 2 mimo-no-critic     J04: 9/12 verdicts, 9/39 relevant quotes, 269.6 s, mode=llm
+rep 2 mimo-no-critic     J05: 7/10 verdicts, 4/35 relevant quotes, 193.5 s, mode=llm
+rep 2 mimo-no-critic     J06: 5/10 verdicts, 7/23 relevant quotes, 255.9 s, mode=llm
+rep 2 mimo-no-critic     J07: 5/7 verdicts, 2/13 relevant quotes, 57.9 s, mode=llm
+rep 2 mimo-self-critic   J01: 4/9 verdicts, 2/14 relevant quotes, 186.0 s, mode=llm
+rep 2 mimo-self-critic   J02: 5/7 verdicts, 4/28 relevant quotes, 159.4 s, mode=llm
+rep 2 mimo-self-critic   J03: 1/6 verdicts, 4/15 relevant quotes, 243.0 s, mode=llm
+rep 2 mimo-self-critic   J04: 2/12 verdicts, 1/4 relevant quotes, 176.0 s, mode=heuristic
+rep 2 mimo-self-critic   J05: 5/10 verdicts, 7/36 relevant quotes, 173.6 s, mode=llm
+rep 2 mimo-self-critic   J06: 1/10 verdicts, 0/1 relevant quotes, 265.8 s, mode=heuristic
+rep 2 mimo-self-critic   J07: 5/7 verdicts, 2/22 relevant quotes, 168.7 s, mode=llm
+rep 2 mimo-gemini-critic J01: 2/9 verdicts, 5/13 relevant quotes, 145.2 s, mode=llm
+rep 2 mimo-gemini-critic J02: 2/7 verdicts, 3/35 relevant quotes, 295.0 s, mode=llm
+rep 2 mimo-gemini-critic J03: 4/6 verdicts, 3/12 relevant quotes, 180.4 s, mode=llm
+rep 2 mimo-gemini-critic J04: 11/12 verdicts, 9/36 relevant quotes, 221.3 s, mode=llm
+rep 2 mimo-gemini-critic J05: 3/10 verdicts, 4/20 relevant quotes, 182.4 s, mode=llm
+rep 2 mimo-gemini-critic J06: 2/10 verdicts, 0/1 relevant quotes, 247.5 s, mode=heuristic
+rep 2 mimo-gemini-critic J07: 4/7 verdicts, 3/16 relevant quotes, 161.0 s, mode=llm
+rep 3 heuristic          J01: 0/9 verdicts, 0/1 relevant quotes, 0.3 s, mode=heuristic
+rep 3 heuristic          J02: 0/7 verdicts, 0/0 relevant quotes, 0.2 s, mode=heuristic
+rep 3 heuristic          J03: 0/6 verdicts, 0/0 relevant quotes, 0.6 s, mode=heuristic
+rep 3 heuristic          J04: 0/12 verdicts, 0/1 relevant quotes, 0.4 s, mode=heuristic
+rep 3 heuristic          J05: 1/10 verdicts, 0/0 relevant quotes, 0.7 s, mode=heuristic
+rep 3 heuristic          J06: 1/10 verdicts, 0/1 relevant quotes, 0.9 s, mode=heuristic
+rep 3 heuristic          J07: 1/7 verdicts, 0/0 relevant quotes, 0.4 s, mode=heuristic
+rep 3 mimo-no-critic     J01: 3/9 verdicts, 4/16 relevant quotes, 88.7 s, mode=llm
+rep 3 mimo-no-critic     J02: 2/7 verdicts, 1/17 relevant quotes, 67.8 s, mode=llm
+rep 3 mimo-no-critic     J03: 3/6 verdicts, 6/21 relevant quotes, 177.4 s, mode=llm
+rep 3 mimo-no-critic     J04: 2/12 verdicts, 1/5 relevant quotes, 184.9 s, mode=heuristic
+rep 3 mimo-no-critic     J05: 5/10 verdicts, 4/33 relevant quotes, 216.3 s, mode=llm
+rep 3 mimo-no-critic     J06: 5/10 verdicts, 5/30 relevant quotes, 186.0 s, mode=llm
+rep 3 mimo-no-critic     J07: 4/7 verdicts, 3/15 relevant quotes, 73.6 s, mode=llm
+rep 3 mimo-self-critic   J01: 4/9 verdicts, 6/21 relevant quotes, 80.1 s, mode=llm
+rep 3 mimo-self-critic   J02: 0/7 verdicts, 1/16 relevant quotes, 100.3 s, mode=llm
+rep 3 mimo-self-critic   J03: 0/6 verdicts, 0/1 relevant quotes, 117.0 s, mode=heuristic
+rep 3 mimo-self-critic   J04: 1/12 verdicts, 0/3 relevant quotes, 172.0 s, mode=heuristic
+rep 3 mimo-self-critic   J05: 1/10 verdicts, 0/1 relevant quotes, 231.8 s, mode=heuristic
+rep 3 mimo-self-critic   J06: 7/10 verdicts, 5/25 relevant quotes, 212.4 s, mode=llm
+rep 3 mimo-self-critic   J07: 4/7 verdicts, 3/12 relevant quotes, 114.8 s, mode=llm
+rep 3 mimo-gemini-critic J01: 7/9 verdicts, 11/32 relevant quotes, 190.4 s, mode=llm
+rep 3 mimo-gemini-critic J02: 3/7 verdicts, 3/25 relevant quotes, 171.2 s, mode=llm
+rep 3 mimo-gemini-critic J03: 4/6 verdicts, 4/19 relevant quotes, 126.5 s, mode=llm
+rep 3 mimo-gemini-critic J04: 2/12 verdicts, 1/4 relevant quotes, 139.8 s, mode=heuristic
+rep 3 mimo-gemini-critic J05: 5/10 verdicts, 5/19 relevant quotes, 153.6 s, mode=llm
+rep 3 mimo-gemini-critic J06: 2/10 verdicts, 0/3 relevant quotes, 157.2 s, mode=heuristic
+rep 3 mimo-gemini-critic J07: 1/7 verdicts, 0/0 relevant quotes, 57.9 s, mode=heuristic
+
+# End-to-end evaluation
+
+61 gold requirements over 7 postings. Each repetition runs every posting once; values are the mean across repetitions with a 95% t-interval (df = repetitions - 1).
+
+| configuration | verdict accuracy | citation precision | latency s | cost USD | LLM calls/job | unmatched gold per rep | fallbacks |
+|---|---:|---:|---:|---:|---:|---|---:|
+| heuristic | 4.9% [4.9%, 4.9%] | 0.0% [0.0%, 0.0%] | 0.75 [-0.26, 1.76] | 0.0000 [0.0000, 0.0000] | 0.0 | [28, 28, 28] | 0 |
+| mimo-no-critic | 49.7% [27.3%, 72.2%] | 19.6% [11.9%, 27.3%] | 169.86 [101.64, 238.07] | 0.0000 [0.0000, 0.0000] | 20.0 | [10, 12, 12] | 1 |
+| mimo-self-critic | 43.2% [-3.1%, 89.5%] | 18.9% [13.5%, 24.4%] | 174.56 [112.10, 237.02] | 0.0000 [0.0000, 0.0000] | 19.6 | [8, 6, 13] | 5 |
+| mimo-gemini-critic | 49.2% [19.8%, 78.5%] | 22.2% [18.0%, 26.3%] | 170.96 [92.77, 249.16] | 0.0085 [-0.0029, 0.0198] | 20.6 | [7, 10, 3] | 4 |
+

@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      # Includes the retrieval quality gate in tests/test_eval.py.
+      - run: pytest -q
+      - name: Retrieval evaluation (offline baselines)
+        run: python -m automate_job.evals.run --out eval-report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retrieval-eval
+          path: eval-report/
