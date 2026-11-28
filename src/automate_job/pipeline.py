@@ -66,19 +66,24 @@ class Matcher:
         self.embedder = embedder or build_embedder(self.settings)
         self.critic = critic if critic is not None else build_critic(self.settings, self.tracer)
 
-    def analyze(self, job_text: str, cv_text: str) -> MatchReport:
+    def analyze(
+        self, job_text: str, cv_text: str, requirements: list[Requirement] | None = None
+    ) -> MatchReport:
+        """Match a CV against a posting. Pass `requirements` to skip extraction (evaluation
+        uses this to compare assessors and critics on identical requirements)."""
         started = time.perf_counter()
         s = self.settings
         language = detect_language(job_text)
         warnings: list[str] = []
         llm = self.llm
 
-        try:
-            requirements = extract_requirements(job_text, llm)
-        except LLMError as exc:
-            warnings.append(f"LLM unavailable, fell back to heuristic mode: {exc}")
-            llm = None
-            requirements = extract_requirements_heuristic(job_text)
+        if requirements is None:
+            try:
+                requirements = extract_requirements(job_text, llm)
+            except LLMError as exc:
+                warnings.append(f"LLM unavailable, fell back to heuristic mode: {exc}")
+                llm = None
+                requirements = extract_requirements_heuristic(job_text)
         if not requirements:
             warnings.append("No requirements could be extracted from the job posting.")
 
@@ -95,19 +100,20 @@ class Matcher:
         rounds = 0
         issues: list[CriticIssue] = []
         history: list[CriticRound] = []
+        first_draft: dict[str, Status] = {}
         assessments: list[Assessment] | None = None
         if llm is not None and requirements:
             try:
                 assessments, issues, rounds = self._generate_and_review(
-                    llm, requirements, retrieved, language, warnings, history
+                    llm, requirements, retrieved, language, warnings, history, first_draft
                 )
             except LLMError as exc:
                 warnings.append(f"LLM failed mid-run, fell back to heuristic mode: {exc}")
-                llm, issues, rounds, history = None, [], 0, []
+                llm, issues, rounds, history, first_draft = None, [], 0, [], {}
         if assessments is None:
             assessments = assess_heuristic(requirements, retrieved, language)
 
-        final = enforce(requirements, assessments, retrieved, issues, language)
+        final = enforce(requirements, assessments, retrieved, issues, language, first_draft)
         gaps = self._gaps(requirements, final)
         suggestions = self._suggestions(llm, requirements, final, language, warnings)
 
@@ -161,6 +167,7 @@ class Matcher:
         language: str,
         warnings: list[str],
         history: list[CriticRound],
+        first_draft: dict[str, Status],
     ) -> tuple[list[Assessment], list[CriticIssue], int]:
         """Generator + critic loop.
 
@@ -170,6 +177,7 @@ class Matcher:
         critic = self.critic or llm
         critic_ok = self.settings.llm_critic
         assessments = self._assess_batched(llm, requirements, retrieved, language)
+        first_draft.update({a.requirement_id: a.status for a in assessments})
         rounds = 0
         while True:
             issues = verify_citations(requirements, assessments, retrieved)

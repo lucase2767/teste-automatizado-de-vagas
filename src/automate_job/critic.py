@@ -141,6 +141,7 @@ def critique_llm(
     return issues
 
 
+_RANK = {Status.missing: 0, Status.partial: 1, Status.met: 2}
 _DOWNGRADE = {Status.met: Status.partial, Status.partial: Status.missing}
 _NOTE = {
     "pt": " [Rebaixado pela verificação automática: evidência não confirmada.]",
@@ -154,8 +155,14 @@ def enforce(
     retrieved: Retrieved,
     issues: list[CriticIssue],
     language: str,
+    first_draft: dict[str, Status] | None = None,
 ) -> list[Assessment]:
-    """Fail closed: return assessments in which every remaining claim has verified evidence."""
+    """Fail closed: return assessments in which every remaining claim has verified evidence.
+
+    A requirement the critic still rejects is downgraded one level, but never below one level
+    under the generator's first draft: when a revision has already lowered the status, the
+    complaint has been acted on and is not punished a second time.
+    """
     note = _NOTE.get(language, _NOTE["en"])
     by_id = {a.requirement_id: a for a in assessments}
     support_flagged = {i.requirement_id for i in issues if i.kind is IssueKind.support}
@@ -178,7 +185,9 @@ def enforce(
         if status is not Status.missing and not valid:
             status, rationale = Status.missing, rationale + note
         elif req.id in support_flagged and status is not Status.missing:
-            status, rationale = _DOWNGRADE[status], rationale + note
+            draft = (first_draft or {}).get(req.id, status)
+            if _RANK[status] >= _RANK[draft]:  # not lowered by a revision yet
+                status, rationale = _DOWNGRADE[status], rationale + note
         if status is Status.missing:
             valid = []
         final.append(

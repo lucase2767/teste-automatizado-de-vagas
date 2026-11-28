@@ -84,3 +84,19 @@ def test_enforce_keeps_valid_evidence_and_downgrades_unsupported_claims():
     assert final[0].status is Status.met
     assert [e.quote for e in final[0].evidence] == ["Built REST APIs with FastAPI"]
     assert final[1].status is Status.partial
+
+
+def test_enforce_does_not_downgrade_twice_after_a_revision():
+    retrieved, _ = _retrieved()
+    support = [CriticIssue(requirement_id="r1", kind=IssueKind.support, problem="weak")]
+    revised = [_assessment("r1", Status.partial, "Built REST APIs with FastAPI")]
+
+    # The revision already lowered met -> partial: the open complaint changes nothing more.
+    final = enforce(REQS[:1], revised, retrieved, support, "en", {"r1": Status.met})
+    assert final[0].status is Status.partial
+
+    # Never revised (or revised without lowering): downgraded one level, as before.
+    final = enforce(REQS[:1], revised, retrieved, support, "en", {"r1": Status.partial})
+    assert final[0].status is Status.missing
+    final = enforce(REQS[:1], revised, retrieved, support, "en")
+    assert final[0].status is Status.missing

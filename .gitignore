@@ -11,3 +11,6 @@ dist/
 traces/
 reports/e2e/runs.jsonl
 data/eval/e2e/jobs/
+reports/labeling/
+reports/**/runs.jsonl
+reports/**/extraction.jsonl

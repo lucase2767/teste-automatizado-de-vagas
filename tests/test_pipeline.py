@@ -293,3 +293,20 @@ def test_review_history_records_each_round_and_revision(job_pt, cv_pt):
     text = render(report)
     assert "Round 0 (citation-check):" in text
     assert "-> r1 revised: met -> met, quotes 1 -> 1" in text
+
+
+def test_given_requirements_skip_extraction(job_pt, cv_pt):
+    from automate_job.schemas import Requirement
+
+    reqs = [Requirement(id="r1", text="Experiência com Python", kind=RequirementKind.must)]
+    llm = FakeLLM(
+        {
+            "assess": [_grounded(cv_pt)],
+            "critic": [{"verdicts": []}],
+            "suggest": [{"suggestions": []}],
+        }
+    )
+    report = Matcher(SETTINGS, llm=llm).analyze(job_pt, cv_pt, requirements=reqs)
+    assert "extract" not in llm.steps
+    assert [r.text for r in report.requirements] == ["Experiência com Python"]
+    assert report.assessments[0].status is Status.met
