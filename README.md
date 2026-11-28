@@ -1,124 +1,112 @@
 # Teste automatizado de vagas
 
-Matches a CV against a job posting and explains the result with evidence: which requirements
-are met, which are only partly met, which are missing, and what to change in the CV.
+Compara um currículo com uma vaga e explica o resultado com evidências: quais requisitos estão
+atendidos, quais são atendidos em parte, quais faltam e o que mudar no currículo.
 
-It is built around two ideas that most "chat with your PDF" projects skip:
+Ele se baseia em duas ideias que a maioria dos projetos de "converse com seu PDF" ignora:
 
-1. **Nothing reaches the user unverified.** A generator model writes the assessment and must
-   quote the CV verbatim. A critic checks every quote against the retrieved text, sends
-   rejected items back for revision, and whatever is still unverified after the allowed rounds
-   is downgraded, not shown.
-2. **Retrieval quality is measured, not assumed.** A labeled PT/EN evaluation set compares
-   chunking strategies and retrievers, with a random baseline and confidence intervals next to
-   every number.
+1. **Nada chega ao usuário sem verificação.** Um modelo gerador escreve a avaliação e precisa
+   citar o currículo literalmente. Um crítico confere cada citação com o texto recuperado, devolve
+   os itens rejeitados para revisão, e o que continuar sem verificação depois das rodadas
+   permitidas é rebaixado, não mostrado.
+2. **A qualidade da recuperação é medida, não presumida.** Um conjunto de avaliação rotulado em
+   PT/EN compara estratégias de divisão e recuperadores, com uma linha de base aleatória e
+   intervalos de confiança ao lado de cada número.
 
-Works in Portuguese and English, including a posting in one language and a CV in the other.
+Funciona em português e em inglês, inclusive com vaga em um idioma e currículo no outro.
 
-## Why this project exists
+## Por que este projeto existe
 
-I built this to speed up my job search. Most postings look relevant at first glance, and
-checking each one against my own skills by hand takes time I would rather spend applying.
-This tool compares a posting's requirements with my CV and shows, with quotes from the CV,
-which requirements I already meet, which I meet only partly, and which I do not. The goal is
-to find the roles that really fit my skills faster, and to see what to improve in the CV for
-the roles I am targeting.
+Eu construí isto para acelerar a minha busca por emprego. A maioria das vagas parece relevante à
+primeira vista, e conferir cada uma contra as minhas habilidades à mão consome tempo que prefiro
+gastar me candidatando. A ferramenta compara os requisitos da vaga com o meu currículo e mostra,
+com citações do currículo, quais requisitos eu já atendo, quais atendo em parte e quais não atendo.
+O objetivo é encontrar mais rápido as vagas que realmente combinam com as minhas habilidades, e
+ver o que melhorar no currículo para as vagas que estou buscando.
 
-> Status: working core (v0.1). The pipeline, API, CLI, tests and retrieval evaluation run
-> offline. The LLM path is covered by tests against a scripted OpenAI-compatible server and
-> has not yet been benchmarked with a real model. See [Roadmap](#roadmap).
+> Status: núcleo funcional (v0.1). O pipeline, a API, a CLI, os testes e a avaliação de
+> recuperação rodam offline. O caminho com LLM tem testes contra um servidor compatível com
+> OpenAI com respostas roteirizadas, e já foi avaliado de ponta a ponta com modelos reais (ver
+> [Avaliação de ponta a ponta](#avaliação-de-ponta-a-ponta)). Veja o [Roteiro](#roteiro).
 
-## How it works
+## Como funciona
 
-```mermaid
-flowchart LR
-    J[Job posting] --> X[Extract requirements]
-    C[CV: pdf, md, txt] --> K[Chunk with offsets]
-    K --> I[(Index)]
-    X --> R[Retrieve top-k per requirement]
-    I --> R
-    R --> G[Generator: status + verbatim quotes]
-    G --> V{Critic}
-    V -- "quote not in CV / weak support" --> G
-    V -- ok --> E[Enforce: fail closed]
-    V -- "rounds exhausted" --> E
-    E --> O[Report: score, gaps, suggestions]
-```
+![Fluxo do sistema: extração de requisitos, divisão e índice do currículo, recuperação, gerador, crítico, aplicação e relatório](docs/images/how-it-works.png)
 
-| Step | Module | What it does |
+| Etapa | Módulo | O que faz |
 |---|---|---|
-| Extract | `extract.py` | Posting to atomic requirements, tagged `must` or `nice` |
-| Chunk | `chunking.py` | Four strategies; every chunk keeps its character offsets in the CV |
-| Retrieve | `retrieval.py` | BM25, dense, or hybrid (reciprocal rank fusion) |
-| Generate | `assess.py` | Status per requirement, each claim backed by a verbatim quote |
-| Critic | `critic.py` | Deterministic citation check, then an LLM review (optionally a different model) that drops unrelated quotes and rejects weak support |
-| Enforce | `critic.py` | Drops unverifiable quotes and downgrades the status |
-| Trace | `observability.py` | Latency, tokens and cost per LLM call and per request |
+| Extrair | `extract.py` | Transforma a vaga em requisitos atômicos, marcados como `must` ou `nice` |
+| Dividir | `chunking.py` | Quatro estratégias; cada trecho guarda suas posições de caractere no currículo |
+| Recuperar | `retrieval.py` | BM25, denso ou híbrido (fusão de rankings recíprocos) |
+| Gerar | `assess.py` | Status por requisito, cada afirmação apoiada por uma citação literal |
+| Crítico | `critic.py` | Checagem determinística das citações e, depois, revisão por LLM (opcionalmente outro modelo) que descarta citações não relacionadas e rejeita apoio fraco |
+| Aplicar | `critic.py` | Descarta citações não verificáveis e rebaixa o status |
+| Rastrear | `observability.py` | Latência, tokens e custo por chamada de LLM e por requisição |
 
-Structured output is validated with Pydantic on every LLM call. An invalid reply goes back to
-the model once, together with the validation error, before the call fails.
+A saída estruturada é validada com Pydantic em toda chamada ao LLM. Uma resposta inválida volta
+ao modelo uma vez, junto com o erro de validação, antes de a chamada falhar.
 
-## Quickstart
+## Início rápido
 
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 
-# Offline, no model needed (keyword baseline)
+# Offline, sem modelo (linha de base por palavras-chave)
 automate_job analyze --job data/samples/job_ai_engineer_pt.md --cv data/eval/cvs/cv_pt_suporte.md
 
 # API
-uvicorn automate_job.api:app --reload     # docs at http://localhost:8000/docs
+uvicorn automate_job.api:app --reload     # documentação em http://localhost:8000/docs
 ```
 
-### With a model
+### Com um modelo
 
-Any OpenAI-compatible endpoint works. For a local model with [Ollama](https://ollama.com):
+Qualquer endpoint compatível com OpenAI funciona. Para um modelo local com o [Ollama](https://ollama.com):
 
-Create a `.env` file in the project root (it is read automatically):
+Crie um arquivo `.env` na raiz do projeto (ele é lido automaticamente):
 
 ```ini
 LLM_BASE_URL=http://localhost:11434/v1
-LLM_MODEL=<a model from `ollama list`>
+LLM_MODEL=<um modelo de `ollama list`>
 EMBED_BASE_URL=http://localhost:11434/v1
 EMBED_MODEL=bge-m3
 ```
 
 ```bash
-ollama pull bge-m3                     # multilingual, which matters for PT/EN matching
+ollama pull bge-m3                     # multilíngue, o que importa para o casamento PT/EN
 automate_job analyze --job job.md --cv cv.pdf
-curl -s localhost:8000/health          # with the API running: shows the active mode and models
+curl -s localhost:8000/health          # com a API rodando: mostra o modo ativo e os modelos
 ```
 
-Real environment variables override the file. All settings are in
+Variáveis de ambiente reais têm prioridade sobre o arquivo. Todas as configurações estão em
 [`.env.example`](.env.example).
 
-**External critic.** By default the generator's model also reviews its own work, and a small
-model tends to approve its own weak evidence. Set `CRITIC_MODEL` to have another model do the
-review: a larger model on the same Ollama server, or a hosted model through any
-OpenAI-compatible endpoint (`CRITIC_BASE_URL`, `CRITIC_API_KEY`). The critic only sees the
-requirement and the quotes, so its prompts are short and cheap. With a hosted critic, CV
-excerpts leave your machine: use it on the synthetic data or with consent for real CVs. If the
-critic fails, the run continues with the deterministic citation check only, and says so in
-`warnings`.
+**Crítico externo.** Por padrão, o modelo do gerador também revisa o próprio trabalho, e um modelo
+pequeno tende a aprovar evidências fracas que ele mesmo produziu. Defina `CRITIC_MODEL` para que
+outro modelo faça a revisão: um modelo maior no mesmo servidor Ollama, ou um modelo hospedado por
+qualquer endpoint compatível com OpenAI (`CRITIC_BASE_URL`, `CRITIC_API_KEY`). O crítico só vê o
+requisito e as citações, então os prompts são curtos e baratos. Com um crítico hospedado, trechos
+do currículo saem da sua máquina: use-o com os dados sintéticos ou com consentimento para
+currículos reais. Se o crítico falhar, a execução continua apenas com a checagem determinística
+das citações e informa isso em `warnings`.
 
-Gemini through Google AI Studio, for example:
+Gemini pela Google AI Studio, por exemplo:
 
 ```ini
 CRITIC_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
-CRITIC_API_KEY=<AI Studio key>
-CRITIC_MODEL=<model id from AI Studio>
-CRITIC_TEMPERATURE=1.0     # Google recommends 1.0 for Gemini 3; lower values can loop
+CRITIC_API_KEY=<chave do AI Studio>
+CRITIC_MODEL=<id do modelo no AI Studio>
+CRITIC_TEMPERATURE=1.0     # o Google recomenda 1.0 para Gemini 3; valores menores podem entrar em loop
 CRITIC_REASONING_EFFORT=low
 ```
 
-The client handles the usual differences between providers: it backs off on rate limits
-(HTTP 429), drops JSON mode if the provider rejects it, and reports an empty reply (a reasoning
-model that ran out of tokens) as an error instead of failing to parse it.
+O cliente lida com as diferenças comuns entre provedores: espera em limites de taxa (HTTP 429),
+desativa o modo JSON se o provedor o rejeitar, e trata uma resposta vazia (um modelo de raciocínio
+que esgotou os tokens) como erro, em vez de tentar interpretá-la.
 
-**Small local models.** The default sampling is greedy (temperature 0), which is reproducible
-but can make small models loop until the server aborts the reply. Qwen3's model card advises
-against greedy decoding; for it, add to `.env`:
+**Modelos locais pequenos.** A amostragem padrão é gulosa (temperatura 0), que é reproduzível, mas
+pode fazer modelos pequenos entrarem em loop até o servidor interromper a resposta. O model card do
+Qwen3 recomenda não usar decodificação gulosa; para ele, adicione ao `.env`:
 
 ```ini
 LLM_TEMPERATURE=0.7
@@ -126,9 +114,11 @@ LLM_TOP_P=0.8
 LLM_PRESENCE_PENALTY=1.5
 LLM_PROMPT_SUFFIX=/no_think
 ASSESS_BATCH_SIZE=1
-``` With no `LLM_BASE_URL` the pipeline runs in
-`heuristic` mode: a lexical keyword-coverage baseline that keeps the project runnable anywhere
-and gives the LLM pipeline something to beat. It cannot see synonyms or match across languages.
+```
+
+Sem `LLM_BASE_URL`, o pipeline roda no modo `heuristic`: uma linha de base léxica de cobertura por
+palavras-chave, que mantém o projeto executável em qualquer lugar e dá ao pipeline com LLM um
+ponto de comparação. Ela não enxerga sinônimos nem casa termos entre idiomas.
 
 ### API
 
@@ -138,7 +128,7 @@ curl -s localhost:8000/analyze -H 'content-type: application/json' \
        "cv_text": "Escrevi scripts em Python e PowerShell para automatizar contas de usuário."}'
 
 curl -s localhost:8000/analyze/upload -F job_text="$(cat job.md)" -F cv_file=@cv.pdf
-curl -s localhost:8000/stats        # requests, latency, tokens and cost since startup
+curl -s localhost:8000/stats        # requisições, latência, tokens e custo desde a inicialização
 ```
 
 ### Docker
@@ -147,170 +137,182 @@ curl -s localhost:8000/stats        # requests, latency, tokens and cost since s
 docker compose up --build
 ```
 
-## Evaluation
+## Avaliação
 
 ```bash
-python -m automate_job.evals.run          # writes reports/retrieval_eval.{md,json}
+python -m automate_job.evals.run          # gera reports/retrieval_eval.{md,json}
 ```
 
-**Dataset.** 48 cases over 6 CVs (3 PT, 3 EN), 12 per language pair (query language to CV
-language). A case is a job requirement, a CV, and the gold evidence: every snippet of that CV a
-recruiter would accept as evidence, stored as text and resolved to character spans, so labels
-do not depend on the chunking strategy. A chunk is relevant when it covers at least half of a
-gold span.
+### Avaliação de recuperação
 
-**Metrics.**
+**Conjunto de dados.** 48 casos sobre 6 currículos (3 em PT, 3 em EN), 12 por par de idiomas
+(idioma da consulta para idioma do currículo). Um caso é um requisito de vaga, um currículo e a
+evidência de referência: cada trecho do currículo que um recrutador aceitaria como evidência,
+guardado como texto e resolvido para intervalos de caracteres, para que os rótulos não dependam da
+estratégia de divisão. Um trecho é relevante quando cobre pelo menos metade de um intervalo de
+referência.
 
-- `hit@600c`: accepted evidence is within the first 600 characters of retrieved text. This is
-  the metric for choosing a configuration, because it compares chunkers at an equal context
-  budget. `hit@k` does not: three 370-character chunks are most of a CV.
-- `MRR` with a bootstrap 95% interval, next to the **expected MRR of a random ranking**. CVs
-  are short, so random scores high; an MRR means nothing without that column.
-- **Paired comparisons.** Systems rank the same cases, so differences are bootstrapped per
-  case. The report answers three questions this way: does the embedding model beat the lexical
-  baseline, does the section heading help, does cleaning the query help.
+**Métricas.**
 
-**Offline baselines** (`hashing` is a hashed word and character n-gram vector, no semantics;
-hybrid rows are in the full report):
+- `hit@600c`: a evidência aceita está nos primeiros 600 caracteres do texto recuperado. É a métrica
+  para escolher uma configuração, porque compara divisores com o mesmo orçamento de contexto.
+  `hit@k` não serve para isso: três trechos de 370 caracteres já são a maior parte de um currículo.
+- `MRR` com intervalo de confiança de 95% por bootstrap, ao lado do **MRR esperado de um ranking
+  aleatório**. Currículos são curtos, então o acaso pontua alto; um MRR não significa nada sem essa
+  coluna.
+- **Comparações pareadas.** Os sistemas ranqueiam os mesmos casos, então as diferenças são
+  calculadas por bootstrap caso a caso. O relatório responde três perguntas assim: o modelo de
+  embeddings supera a linha de base léxica? O título da seção ajuda? Limpar a consulta ajuda?
 
-| chunker | retriever | chunks/CV | hit@600c | hit@3 | MRR [95% CI] | random MRR |
+**Linhas de base offline** (`hashing` é um vetor de n-gramas de palavras e caracteres com hash, sem
+semântica; as linhas híbridas estão no relatório completo):
+
+| divisor | recuperador | trechos/CV | hit@600c | hit@3 | MRR [IC 95%] | MRR aleatório |
 |---|---|---:|---:|---:|---|---:|
-| section (no heading) | dense (hashing) | 9.2 | 0.792 | 0.833 | 0.706 [0.61, 0.81] | 0.418 |
-| bullet (no heading) | dense (hashing) | 14.5 | 0.771 | 0.729 | 0.656 [0.55, 0.77] | 0.312 |
-| section | dense (hashing) | 9.2 | 0.750 | 0.792 | 0.737 [0.64, 0.84] | 0.418 |
-| bullet | dense (hashing) | 14.5 | 0.750 | 0.667 | 0.611 [0.50, 0.72] | 0.312 |
-| sentence | dense (hashing) | 5.0 | 0.646 | 0.917 | 0.770 [0.68, 0.85] | 0.584 |
-| bullet | bm25 | 14.5 | 0.604 | 0.396 | 0.348 [0.27, 0.44] | 0.312 |
-| fixed | dense (hashing) | 5.3 | 0.521 | 0.896 | 0.709 [0.62, 0.80] | 0.605 |
-| section | bm25 | 9.2 | 0.479 | 0.583 | 0.461 [0.38, 0.55] | 0.418 |
-| sentence | bm25 | 5.0 | 0.354 | 0.729 | 0.585 [0.50, 0.68] | 0.584 |
-| fixed | bm25 | 5.3 | 0.292 | 0.750 | 0.547 [0.46, 0.64] | 0.605 |
+| seção (sem título) | denso (hashing) | 9,2 | 0,792 | 0,833 | 0,706 [0,61, 0,81] | 0,418 |
+| marcadores (sem título) | denso (hashing) | 14,5 | 0,771 | 0,729 | 0,656 [0,55, 0,77] | 0,312 |
+| seção | denso (hashing) | 9,2 | 0,750 | 0,792 | 0,737 [0,64, 0,84] | 0,418 |
+| marcadores | denso (hashing) | 14,5 | 0,750 | 0,667 | 0,611 [0,50, 0,72] | 0,312 |
+| frases | denso (hashing) | 5,0 | 0,646 | 0,917 | 0,770 [0,68, 0,85] | 0,584 |
+| marcadores | bm25 | 14,5 | 0,604 | 0,396 | 0,348 [0,27, 0,44] | 0,312 |
+| tamanho fixo | denso (hashing) | 5,3 | 0,521 | 0,896 | 0,709 [0,62, 0,80] | 0,605 |
+| seção | bm25 | 9,2 | 0,479 | 0,583 | 0,461 [0,38, 0,55] | 0,418 |
+| frases | bm25 | 5,0 | 0,354 | 0,729 | 0,585 [0,50, 0,68] | 0,584 |
+| tamanho fixo | bm25 | 5,3 | 0,292 | 0,750 | 0,547 [0,46, 0,64] | 0,605 |
 
-Full grid, language-pair breakdown and ablations: [`reports/retrieval_eval.md`](reports/retrieval_eval.md).
+Grade completa, quebra por par de idiomas e ablações: [`reports/retrieval_eval.md`](reports/retrieval_eval.md).
 
-**With bge-m3** (multilingual embeddings via Ollama, best rows; full grid in the report):
+**Com bge-m3** (embeddings multilíngues via Ollama, melhores linhas; grade completa no relatório):
 
-| chunker | retriever | chunks/CV | hit@600c | hit@3 | MRR [95% CI] | random MRR |
+| divisor | recuperador | trechos/CV | hit@600c | hit@3 | MRR [IC 95%] | MRR aleatório |
 |---|---|---:|---:|---:|---|---:|
-| bullet | dense | 14.5 | 0.979 | 0.917 | 0.818 [0.73, 0.90] | 0.312 |
-| bullet (no heading) | dense | 14.5 | 0.938 | 0.896 | 0.811 [0.72, 0.90] | 0.312 |
-| section | dense | 9.2 | 0.896 | 0.938 | 0.793 [0.70, 0.88] | 0.418 |
-| sentence | dense | 5.0 | 0.667 | 0.958 | 0.795 [0.71, 0.87] | 0.584 |
-| fixed | dense | 5.3 | 0.646 | 0.958 | 0.771 [0.69, 0.84] | 0.605 |
-| bullet | hybrid | 14.5 | 0.854 | 0.667 | 0.577 [0.48, 0.68] | 0.312 |
+| marcadores | denso | 14,5 | 0,979 | 0,917 | 0,818 [0,73, 0,90] | 0,312 |
+| marcadores (sem título) | denso | 14,5 | 0,938 | 0,896 | 0,811 [0,72, 0,90] | 0,312 |
+| seção | denso | 9,2 | 0,896 | 0,938 | 0,793 [0,70, 0,88] | 0,418 |
+| frases | denso | 5,0 | 0,667 | 0,958 | 0,795 [0,71, 0,87] | 0,584 |
+| tamanho fixo | denso | 5,3 | 0,646 | 0,958 | 0,771 [0,69, 0,84] | 0,605 |
+| marcadores | híbrido | 14,5 | 0,854 | 0,667 | 0,577 [0,48, 0,68] | 0,312 |
 
-Paired comparisons (per-case bootstrap, 95% CI):
+Comparações pareadas (bootstrap por caso, IC de 95%):
 
-| question | setup | difference in MRR | difference in hit@600c |
+| pergunta | configuração | diferença em MRR | diferença em hit@600c |
 |---|---|---|---|
-| bge-m3 vs hashing | bullet | +0.207 [+0.10, +0.32] | +0.229 [+0.12, +0.35] |
-| bge-m3 vs hashing | section | +0.056 [-0.06, +0.17] | +0.146 [+0.04, +0.27] |
-| heading vs none (bge-m3) | bullet | +0.007 [-0.05, +0.07] | +0.042 [+0.00, +0.10] |
-| clean vs raw query (bge-m3) | bullet | +0.032 [-0.03, +0.10] | +0.000 [+0.00, +0.00] |
-| clean vs raw query (bge-m3) | sentence | +0.078 [+0.03, +0.13] | +0.104 [+0.02, +0.21] |
+| bge-m3 vs hashing | marcadores | +0,207 [+0,10, +0,32] | +0,229 [+0,12, +0,35] |
+| bge-m3 vs hashing | seção | +0,056 [-0,06, +0,17] | +0,146 [+0,04, +0,27] |
+| título vs sem título (bge-m3) | marcadores | +0,007 [-0,05, +0,07] | +0,042 [+0,00, +0,10] |
+| consulta limpa vs bruta (bge-m3) | marcadores | +0,032 [-0,03, +0,10] | +0,000 [+0,00, +0,00] |
+| consulta limpa vs bruta (bge-m3) | frases | +0,078 [+0,03, +0,13] | +0,104 [+0,02, +0,21] |
 
-**What the numbers say**
+**O que os números dizem**
 
-- **Default: bullet chunks, dense search with bge-m3, 6 chunks.** Evidence is inside the first
-  600 characters in 47 of 48 cases, and the gain over the lexical baseline is the largest and
-  clearly significant (+0.207 MRR).
-- **The embedding model matters most with small chunks.** With big chunks, any method finds
-  the evidence by returning most of the CV, so models stop being distinguishable.
-- **Hybrid search hurts in every configuration.** BM25 is at the random level on short
-  requirement-style queries, and rank fusion drags the dense ranking down with it.
-- **Heading context makes no measurable difference** to retrieval. It stays on, because the
-  generator sees each excerpt's section ("Projects > ..."), which matters for judging it.
-- **Query cleaning only helps sentence chunks**, so it stays off by default (`CLEAN_QUERY`).
+- **Padrão: trechos por marcadores, busca densa com bge-m3, 6 trechos.** A evidência está nos
+  primeiros 600 caracteres em 47 de 48 casos, e o ganho sobre a linha de base léxica é o maior e
+  claramente significativo (+0,207 de MRR).
+- **O modelo de embeddings importa mais com trechos pequenos.** Com trechos grandes, qualquer
+  método encontra a evidência devolvendo a maior parte do currículo, então os modelos deixam de se
+  distinguir.
+- **A busca híbrida piora em todas as configurações.** O BM25 fica no nível aleatório em consultas
+  curtas no estilo de requisito, e a fusão de rankings puxa o ranking denso para baixo junto.
+- **O contexto do título não tem efeito mensurável na recuperação.** Ele fica ligado porque o
+  gerador vê a seção de cada trecho ("Projetos > ..."), o que importa para avaliá-lo.
+- **Limpar a consulta só ajuda em trechos por frase**, então fica desligado por padrão
+  (`CLEAN_QUERY`).
 
-**What the offline numbers say**
+**O que os números offline dizem**
 
-- **Chunk size decides the budget metric.** Big chunks (fixed, sentence) look best on hit@3
-  and worst on hit@600c: they find the evidence by returning most of the CV.
-- **BM25 is at the random level** on fixed and sentence chunks. Short requirement-style
-  queries share few exact words with a CV bullet.
-- **Heading context and query cleaning show no significant effect** with the hashing
-  embedder (all paired intervals include zero).
+- **O tamanho do trecho define a métrica de orçamento.** Trechos grandes (tamanho fixo, frases)
+  parecem melhores em hit@3 e piores em hit@600c: encontram a evidência devolvendo a maior parte do
+  currículo.
+- **O BM25 fica no nível aleatório** em trechos de tamanho fixo e por frase. Consultas curtas no
+  estilo de requisito compartilham poucas palavras exatas com um marcador do currículo.
+- **O contexto do título e a limpeza da consulta não têm efeito significativo** com o embedder de
+  hashing (todos os intervalos pareados incluem zero).
 
-**Limitations, stated plainly**
+**Limitações, ditas com clareza**
 
-- The CVs are synthetic and the queries were written by the same author as the labels, so they
-  are easier than real postings. PT and EN tech vocabulary shares many cognates, which inflates
-  character n-gram matching on `pt->en`.
-- Labels were revised once after error analysis (v2: all acceptable evidence instead of one
-  snippet per case). There is no held-out split yet, so configuration choices made on this set
-  are optimistic until confirmed on new cases.
-- 48 cases give wide intervals; per-pair numbers (12 cases) are indicative only.
-- Only retrieval is evaluated. The end-to-end verdict (met / partial / missing) is not yet.
+- Os currículos são sintéticos e as consultas foram escritas pelo mesmo autor dos rótulos, então
+  são mais fáceis do que vagas reais. Vocabulário técnico em PT e EN compartilha muitos cognatos,
+  o que infla a comparação de n-gramas de caracteres em `pt->en`.
+- Os rótulos foram revisados uma vez depois da análise de erros (v2: toda evidência aceitável, em
+  vez de um trecho por caso). Ainda não há um conjunto de validação separado, então as escolhas de
+  configuração feitas neste conjunto são otimistas até serem confirmadas em casos novos.
+- 48 casos geram intervalos largos; os números por par (12 casos) são apenas indicativos.
+- Só a recuperação é avaliada aqui. O veredito de ponta a ponta está na seção seguinte.
 
-A regression gate in `tests/test_eval.py` fails CI if the lower bound of the default
-configuration's MRR interval is not at least 0.15 above the random baseline (offline
-embedder).
+Um teste de regressão em `tests/test_eval.py` falha no CI se o limite inferior do intervalo de MRR
+da configuração padrão não estiver pelo menos 0,15 acima da linha aleatória (embedder offline).
 
-### End-to-end evaluation
+### Avaliação de ponta a ponta
 
 ```bash
-python -m automate_job.evals.e2e --cv path/to/cv.pdf --reps 3   # writes reports/e2e/
+python -m automate_job.evals.e2e --cv caminho/para/cv.pdf --reps 3   # gera reports/e2e/
 ```
 
-Runs the whole pipeline (requirement extraction, retrieval, generation, critic, enforcement) on
-labeled job postings, for four configurations: `heuristic` (no LLM), `mimo-no-critic` (the
-generator, with the LLM critic off; the deterministic citation check still runs),
-`mimo-self-critic` (the generator reviews itself) and `mimo-gemini-critic` (a hosted critic from
-`CRITIC_*`). The models come from `.env`; the CV is passed on the command line and is not stored
-in the repository.
+Roda o pipeline inteiro (extração de requisitos, recuperação, geração, crítico, aplicação) sobre
+vagas rotuladas, para quatro configurações: `heuristic` (sem LLM), `mimo-no-critic` (o gerador, com
+o crítico LLM desligado; a checagem determinística de citações continua ativa),
+`mimo-self-critic` (o gerador revisa a si mesmo) e `mimo-gemini-critic` (um crítico hospedado, vindo
+de `CRITIC_*`). Os modelos vêm do `.env`; o currículo é passado na linha de comando e não é guardado
+no repositório.
 
-- **Gold set:** [`data/eval/e2e/gold.jsonl`](data/eval/e2e/gold.jsonl). 61 requirements over 7
-  job postings the author applied to, each with a verdict (met / partial / missing) and the CV
-  passages that count as acceptable evidence. Every acceptable quote is checked to appear
-  verbatim in the CV. Postings are in [`data/eval/e2e/jobs/`](data/eval/e2e/jobs). The labels
-  were written before any model was run and are the author's own, not independently reviewed.
-- **Matching:** each gold requirement is paired with the extracted requirement of highest
-  embedding similarity (one to one, threshold 0.6). A gold requirement with no match counts as a
-  wrong verdict, so extraction errors reach the accuracy number.
-- **Verdict accuracy:** share of gold requirements whose final status equals the gold verdict.
-- **Citation precision:** share of quotes in the final output that are relevant. A quote is
-  relevant when it contains an acceptable quote or is contained in one (after whitespace and
-  case normalisation). Quotes on requirements that matched nothing count as not relevant.
-- **Latency and cost:** wall time of `Matcher.analyze`, and cost from `CRITIC_PRICE_*` and
-  `PRICE_*`. Local models cost nothing here.
-- **Repetitions:** each configuration runs `--reps` times. Every metric is one value per
-  repetition, reported as the mean with a 95% t-interval (df = reps - 1). With three repetitions
-  the interval is wide; the heuristic is deterministic, so its interval has no width.
+- **Gabarito:** [`data/eval/e2e/gold.jsonl`](data/eval/e2e/gold.jsonl). 146 requisitos sobre 14
+  vagas em que o autor se candidatou, cada um com um veredito (met / partial / missing) e os
+  trechos do currículo que contam como evidência aceitável. Toda citação aceitável é conferida para
+  aparecer literalmente no currículo. As vagas estão em [`data/eval/e2e/jobs/`](data/eval/e2e/jobs).
+  As vagas J01 a J07 foram rotuladas antes de qualquer modelo rodar. As vagas J08 a J14 foram
+  rotuladas depois de uma execução exploratória dos modelos sobre elas, sem gabarito, e apenas para
+  conferir a distribuição dos resultados. Todos os rótulos são do autor, não revisados por outra
+  pessoa.
+- **Casamento:** cada requisito do gabarito é pareado com o requisito extraído de maior
+  similaridade de embeddings (um a um, limiar 0,6). Um requisito do gabarito sem par conta como
+  veredito errado, então erros de extração entram no número de acurácia.
+- **Acurácia do veredito:** fração dos requisitos do gabarito cujo status final é igual ao veredito
+  do gabarito.
+- **Precisão das citações:** fração das citações na saída final que são relevantes. Uma citação é
+  relevante quando contém uma citação aceitável ou está contida nela (após normalizar espaços e
+  caixa). Citações de requisitos que não casaram com nenhum item do gabarito contam como não
+  relevantes.
+- **Latência e custo:** tempo de parede de `Matcher.analyze` e custo a partir de `CRITIC_PRICE_*` e
+  `PRICE_*`. Modelos locais não geram custo aqui.
+- **Repetições:** cada configuração roda `--reps` vezes. Cada métrica é um valor por repetição,
+  reportada como média com intervalo t de 95% (gl = reps - 1). Com três repetições o intervalo é
+  largo; a heurística é determinística, então o intervalo dela não tem largura.
 
-Raw per-run output (including quotes from the CV) goes to `reports/e2e/runs.jsonl`, which is
-git-ignored. `reports/e2e/e2e_eval.md` holds the summary.
+A saída bruta de cada execução (incluindo citações do currículo) vai para `reports/e2e/runs.jsonl`,
+que está fora do Git. `reports/e2e/e2e_eval.md` traz o resumo.
 
-## Design decisions
+## Decisões de projeto
 
-- **Verbatim quotes, checked in code.** Asking a model whether its own answer is grounded is
-  unreliable. Requiring an exact quote turns grounding into a string comparison that cannot be
-  talked around. The LLM critic is only used for what code cannot check: whether a real quote
-  actually supports the claim.
-- **Fail closed.** After `MAX_CRITIC_ROUNDS`, unverified evidence is removed and the status
-  downgraded. A lower score is better than a confident fabrication.
-- **Offsets in every chunk.** They make the evaluation chunker-independent and the evidence
-  traceable to the source.
-- **No agent framework.** The loop is about 30 lines in `pipeline.py`. A framework would add
-  dependencies without removing any real complexity at this size.
-- **In-memory index.** One CV is a few dozen chunks. `Retriever` is the interface where
-  pgvector or Qdrant plugs in once the corpus is many CVs.
-- **One HTTP client for every provider.** Ollama, vLLM and hosted providers all speak the
-  OpenAI chat format, so there is no SDK lock-in.
+- **Citações literais, verificadas em código.** Pedir a um modelo que diga se a própria resposta
+  está fundamentada não é confiável. Exigir uma citação exata transforma a fundamentação em uma
+  comparação de strings que não pode ser contornada. O crítico LLM só é usado para o que o código
+  não consegue checar: se uma citação real de fato sustenta a afirmação.
+- **Falhar fechado.** Depois de `MAX_CRITIC_ROUNDS`, evidências não verificadas são removidas e o
+  status é rebaixado. Uma pontuação menor é melhor do que uma fabricação com ar de certeza.
+- **Posições em todo trecho.** Elas tornam a avaliação independente do divisor e tornam a evidência
+  rastreável até a fonte.
+- **Sem framework de agentes.** O laço tem cerca de 30 linhas em `pipeline.py`. Um framework
+  adicionaria dependências sem remover complexidade real neste tamanho.
+- **Índice em memória.** Um currículo são algumas dezenas de trechos. `Retriever` é a interface por
+  onde entrariam pgvector ou Qdrant quando o corpus tiver muitos currículos.
+- **Um único cliente HTTP para todos os provedores.** Ollama, vLLM e provedores hospedados falam o
+  formato de chat da OpenAI, então não há dependência de SDK.
 
-## Roadmap
+## Roteiro
 
-- [ ] Held-out evaluation split, so choices made on the dev cases can be confirmed
-- [ ] Replace or extend the synthetic set with real, anonymized postings and CVs
-- [ ] End-to-end evaluation: labeled verdicts per requirement, LLM-as-judge for rationales,
-      comparison of 2 or 3 models on accuracy, latency and cost
-- [ ] Measure the critic: fabricated-quote rate before and after the loop
-- [ ] Query translation as a measured experiment (boilerplate stripping is already in the grid)
-- [ ] Heading detection for PDF text, where markdown headings do not exist
-- [ ] Export traces to Langfuse or OpenTelemetry
-- [ ] Small web UI and public deployment
-- [ ] Batch mode: rank many postings for one CV, backed by a vector database
+- [ ] Conjunto de validação separado, para confirmar as escolhas feitas no conjunto de
+      desenvolvimento
+- [ ] Substituir ou ampliar o conjunto sintético com vagas e currículos reais, anonimizados
+- [ ] Avaliação de ponta a ponta: vereditos rotulados por requisito, LLM-as-judge para as
+      justificativas, comparação de 2 ou 3 modelos em acurácia, latência e custo
+- [ ] Medir o crítico: taxa de citações fabricadas antes e depois do laço
+- [ ] Tradução da consulta como experimento medido (a remoção de texto padrão já está na grade)
+- [ ] Detecção de cabeçalhos em texto de PDF, onde não existem títulos em markdown
+- [ ] Exportar traces para Langfuse ou OpenTelemetry
+- [ ] Pequena interface web e publicação
+- [ ] Modo em lote: ranquear muitas vagas para um currículo, com banco vetorial
 
-## Development
+## Desenvolvimento
 
 ```bash
 ruff check . && ruff format --check .
@@ -319,9 +321,10 @@ pytest -q
 
 ```
 src/automate_job/   pipeline, API, CLI
-  evals/         dataset loader, metrics, evaluation grid
-data/eval/       synthetic CVs and labeled retrieval cases
-data/samples/    example job postings
-reports/         generated evaluation reports
-tests/           unit and integration tests
+  evals/         carregador do conjunto, métricas, grade de avaliação
+data/eval/       currículos sintéticos e casos rotulados de recuperação
+data/samples/    exemplos de vagas
+docs/images/     imagens da documentação
+reports/         relatórios de avaliação gerados
+tests/           testes unitários e de integração
 ```
