@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: vagamatch - nucleo
-  version: 1.0.0
+  version: 1.0.1
   description: |
     Local API of the core (nucleo). It evaluates job postings against the CV selected in the GUI
     and returns, for each posting, a score and the met, partial and missing requirements.
@@ -152,6 +152,7 @@ paths:
                         key: { $ref: "#/components/schemas/JobKey" }
                         state: { $ref: "#/components/schemas/DeliveryState" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /v1/results:
     get:
@@ -183,6 +184,7 @@ paths:
                   next_cursor:
                     type: [string, "null"]
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /v1/results/ack:
     post:
@@ -205,6 +207,7 @@ paths:
       responses:
         "204": { description: Acknowledged; the postings move to state `stored` }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
 components:
   securitySchemes:
