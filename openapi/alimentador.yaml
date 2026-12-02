@@ -1,0 +1,176 @@
+openapi: 3.1.0
+info:
+  title: vagamatch - alimentador
+  version: 1.0.0
+  description: |
+    Local API of the feeder (alimentador). It exists only while the feeder runs in `serve` mode,
+    which is how the GUI starts it. In `collect` mode (Windows Task Scheduler) the feeder does
+    not listen on any port: it fetches postings, writes them to MongoDB and exits.
+
+    In `serve` mode the feeder first pushes its pending postings to the core
+    (`POST /v1/ingest` in nucleo.yaml) without fetching anything new, then waits for requests.
+
+    The service binds to 127.0.0.1 only and uses the same local token as the core.
+servers:
+  - url: http://127.0.0.1:8766
+security:
+  - localToken: []
+paths:
+  /v1/status:
+    get:
+      operationId: getFeederStatus
+      summary: Buffer counts and quota usage
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeederStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/items:
+    get:
+      operationId: listItems
+      summary: Postings in the buffer newer than a cursor
+      description: |
+        Lets the core or the GUI ask whether there is anything new without polling in a loop.
+        Returns postings in any state, ordered by fetch time.
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: Opaque cursor from the previous call. Omit to start from the oldest pending posting.
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/BufferedJob" }
+                  next_cursor:
+                    type: [string, "null"]
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/collect:
+    post:
+      operationId: collectNow
+      summary: Fetch new postings on demand, within the quota
+      description: |
+        Runs one collection with the configured filters. The daily (33) and monthly (1000) limits
+        count postings fetched, not postings kept after the local filters. When a limit is reached
+        the call returns 429 and fetches nothing.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                max_jobs:
+                  type: integer
+                  minimum: 1
+                  maximum: 33
+                  description: Upper bound for this call. The remaining quota still applies.
+      responses:
+        "202":
+          description: Collection finished; new postings are in the buffer as `pending`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: A collection is already running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: Daily or monthly quota reached
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+components:
+  securitySchemes:
+    localToken:
+      type: http
+      scheme: bearer
+
+  responses:
+    Unauthorized:
+      description: Missing or wrong local token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        detail: {}
+
+    BufferState:
+      type: string
+      enum: [pending, sent, delivered, failed, filtered_out]
+      description: |
+        pending: waiting to be sent. sent: accepted by the core, not yet stored by the GUI.
+        delivered: stored by the GUI (confirmed through /v1/ingest/status of the core).
+        failed: gave up after the retry limit. filtered_out: dropped by the local filters.
+
+    BufferedJob:
+      type: object
+      required: [job, state, attempts]
+      properties:
+        job:
+          $ref: "./nucleo.yaml#/components/schemas/Job"
+        state: { $ref: "#/components/schemas/BufferState" }
+        attempts: { type: integer, minimum: 0 }
+        last_error: { type: [string, "null"] }
+
+    Quota:
+      type: object
+      required: [used, limit]
+      properties:
+        used: { type: integer }
+        limit: { type: integer }
+
+    FeederStatus:
+      type: object
+      required: [status, version, contract_version, source, buffer, quota_day, quota_month]
+      properties:
+        status: { type: string, enum: [ok] }
+        version: { type: string }
+        contract_version: { type: string, examples: ["1"] }
+        source: { type: string, examples: [jobspipe] }
+        buffer:
+          type: object
+          required: [pending, sent, delivered, failed, filtered_out]
+          properties:
+            pending: { type: integer }
+            sent: { type: integer }
+            delivered: { type: integer }
+            failed: { type: integer }
+            filtered_out: { type: integer }
+        quota_day: { $ref: "#/components/schemas/Quota" }
+        quota_month: { $ref: "#/components/schemas/Quota" }
+        last_collect_at: { type: [string, "null"], format: date-time }
+
+    CollectResult:
+      type: object
+      required: [fetched, kept, filtered_out, duplicates]
+      properties:
+        fetched: { type: integer, description: Counted against the quota. }
+        kept: { type: integer }
+        filtered_out: { type: integer }
+        duplicates: { type: integer }

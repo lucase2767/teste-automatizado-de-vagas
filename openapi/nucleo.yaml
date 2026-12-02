@@ -1,0 +1,449 @@
+openapi: 3.1.0
+info:
+  title: vagamatch - nucleo
+  version: 1.0.0
+  description: |
+    Local API of the core (nucleo). It evaluates job postings against the CV selected in the GUI
+    and returns, for each posting, a score and the met, partial and missing requirements.
+
+    Who calls what:
+    - The feeder (alimentador) sends new postings to `POST /v1/ingest` and later checks
+      `GET /v1/ingest/status` to learn which postings the GUI already stored. Only then does it
+      mark them as delivered in its MongoDB buffer.
+    - The GUI sets the CV (`PUT /v1/cv`) and the LLMs (`PUT /v1/llm-config`), reads finished
+      evaluations (`GET /v1/results`) and confirms them after writing to PostgreSQL
+      (`POST /v1/results/ack`).
+
+    The core has no database. Its queue lives in memory, so a posting that was not acknowledged
+    by the GUI is re-sent by the feeder on its next run. `POST /v1/ingest` is idempotent on
+    (`source`, `external_id`).
+
+    The service binds to 127.0.0.1 only. Every request carries the token that the GUI generates
+    when it starts the processes.
+servers:
+  - url: http://127.0.0.1:8765
+security:
+  - localToken: []
+tags:
+  - name: status
+  - name: feeder
+    description: Called by the alimentador.
+  - name: gui
+    description: Called by the GUI.
+paths:
+  /v1/status:
+    get:
+      tags: [status]
+      operationId: getStatus
+      summary: Health and current configuration (never returns API keys)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CoreStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/cv:
+    put:
+      tags: [gui]
+      operationId: putCv
+      summary: Set the CV used for the next evaluations
+      description: |
+        Changing the CV does not re-evaluate postings already processed. Each result carries the
+        `cv_id` it was computed with, so the GUI can warn the user about old scores.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CvInput" }
+      responses:
+        "200":
+          description: CV accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CvAccepted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /v1/llm-config:
+    put:
+      tags: [gui]
+      operationId: putLlmConfig
+      summary: Set the main and the critic LLM
+      description: |
+        The GUI reads the API keys from its encrypted store and sends them here. The core keeps
+        them in memory only and never returns them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LlmConfig" }
+      responses:
+        "204": { description: Configuration applied }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /v1/ingest:
+    post:
+      tags: [feeder]
+      operationId: ingestJobs
+      summary: Queue new postings for evaluation (idempotent)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IngestBatch" }
+      responses:
+        "202":
+          description: Batch accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IngestAccepted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: Contract version not supported
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503":
+          description: No CV or no LLM configured yet; the feeder keeps the postings and retries later
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/ingest/status:
+    post:
+      tags: [feeder]
+      operationId: getIngestStatus
+      summary: Delivery state of postings sent before
+      description: |
+        Uses POST because the list of keys can be long. Postings in state `stored` can be marked
+        as delivered by the feeder. `unknown` means the core does not have the posting (for
+        example, it restarted) and the feeder must send it again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keys]
+              properties:
+                keys:
+                  type: array
+                  maxItems: 500
+                  items: { $ref: "#/components/schemas/JobKey" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, state]
+                      properties:
+                        key: { $ref: "#/components/schemas/JobKey" }
+                        state: { $ref: "#/components/schemas/DeliveryState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/results:
+    get:
+      tags: [gui]
+      operationId: listResults
+      summary: Finished evaluations not yet acknowledged by the GUI
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: Opaque cursor returned by the previous call. Omit to start from the oldest.
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Evaluation" }
+                  next_cursor:
+                    type: [string, "null"]
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/results/ack:
+    post:
+      tags: [gui]
+      operationId: ackResults
+      summary: Confirm that evaluations were written to PostgreSQL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [result_ids]
+              properties:
+                result_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items: { type: string }
+      responses:
+        "204": { description: Acknowledged; the postings move to state `stored` }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+components:
+  securitySchemes:
+    localToken:
+      type: http
+      scheme: bearer
+      description: Random token generated by the GUI at startup and passed to each process.
+
+  responses:
+    Unauthorized:
+      description: Missing or wrong local token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ValidationError:
+      description: Request body failed validation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        detail: {}
+
+    JobKey:
+      type: object
+      required: [source, external_id]
+      properties:
+        source: { type: string, examples: [jobspipe] }
+        external_id: { type: string }
+
+    DeliveryState:
+      type: string
+      enum: [queued, evaluating, evaluated, failed, stored, unknown]
+
+    Job:
+      description: A posting normalized by the feeder. Unknown fields are null.
+      type: object
+      required: [source, external_id, title, url, description, fetched_at]
+      properties:
+        source: { type: string }
+        external_id: { type: string }
+        title: { type: string, minLength: 1 }
+        company: { type: [string, "null"] }
+        location: { type: [string, "null"] }
+        url: { type: string, format: uri }
+        modality:
+          type: string
+          enum: [remote, hybrid, onsite, unknown]
+          default: unknown
+        contract:
+          type: string
+          enum: [clt, pj, other, unknown]
+          default: unknown
+        seniority: { type: [string, "null"] }
+        salary:
+          type: [object, "null"]
+          properties:
+            min: { type: [number, "null"] }
+            max: { type: [number, "null"] }
+            currency: { type: [string, "null"], examples: [BRL, USD] }
+            period: { type: [string, "null"], enum: [hour, month, year, null] }
+        date_posted: { type: [string, "null"], format: date }
+        technologies:
+          type: array
+          items: { type: string }
+          default: []
+        description:
+          type: string
+          minLength: 20
+          maxLength: 30000
+        fetched_at: { type: string, format: date-time }
+
+    IngestBatch:
+      type: object
+      required: [contract_version, jobs]
+      properties:
+        contract_version:
+          type: string
+          description: Major version of this contract used by the sender. The core rejects an unknown major with 409.
+          examples: ["1"]
+        jobs:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/Job" }
+
+    IngestAccepted:
+      type: object
+      required: [accepted, duplicates]
+      properties:
+        accepted:
+          type: integer
+          description: New postings queued.
+        duplicates:
+          type: integer
+          description: Postings already known to the core; not queued again.
+
+    CvInput:
+      type: object
+      required: [filename, text]
+      properties:
+        filename: { type: string, examples: [cv_pt.pdf] }
+        text:
+          type: string
+          minLength: 20
+          maxLength: 30000
+          description: CV text. The GUI extracts it from PDF, MD or TXT before sending.
+
+    CvAccepted:
+      type: object
+      required: [cv_id]
+      properties:
+        cv_id:
+          type: string
+          description: SHA-256 of the CV text. Stored with every evaluation.
+
+    LlmEndpoint:
+      type: object
+      required: [provider, model, api_key]
+      properties:
+        provider:
+          type: string
+          enum: [openai_compatible, anthropic]
+          description: openai_compatible covers OpenAI, OpenRouter and other compatible servers.
+        base_url:
+          type: [string, "null"]
+          format: uri
+          description: Required for openai_compatible when not using api.openai.com.
+        model: { type: string, examples: [gpt-4o-mini, claude-sonnet-4-5] }
+        api_key:
+          type: string
+          writeOnly: true
+
+    LlmConfig:
+      type: object
+      required: [main]
+      properties:
+        main: { $ref: "#/components/schemas/LlmEndpoint" }
+        critic:
+          description: Optional. When null, the critic uses the main model.
+          oneOf:
+            - $ref: "#/components/schemas/LlmEndpoint"
+            - type: "null"
+
+    CoreStatus:
+      type: object
+      required: [status, version, contract_version, cv_id, llm, queue]
+      properties:
+        status: { type: string, enum: [ok] }
+        version: { type: string }
+        contract_version: { type: string, examples: ["1"] }
+        cv_id: { type: [string, "null"] }
+        llm:
+          type: object
+          required: [main, critic]
+          properties:
+            main:
+              type: [object, "null"]
+              properties:
+                provider: { type: string }
+                model: { type: string }
+            critic:
+              type: [object, "null"]
+              properties:
+                provider: { type: string }
+                model: { type: string }
+        queue:
+          type: object
+          required: [queued, evaluating, evaluated, failed]
+          properties:
+            queued: { type: integer }
+            evaluating: { type: integer }
+            evaluated: { type: integer }
+            failed: { type: integer }
+
+    Evaluation:
+      type: object
+      required: [result_id, job, cv_id, evaluated_at, report]
+      properties:
+        result_id: { type: string }
+        job: { $ref: "#/components/schemas/Job" }
+        cv_id: { type: string }
+        evaluated_at: { type: string, format: date-time }
+        report: { $ref: "#/components/schemas/MatchReport" }
+
+    Requirement:
+      type: object
+      required: [id, text, kind]
+      properties:
+        id: { type: string }
+        text: { type: string }
+        kind: { type: string, enum: [must, nice] }
+
+    Evidence:
+      type: object
+      required: [chunk_id, quote]
+      properties:
+        chunk_id: { type: string }
+        quote: { type: string, description: Excerpt copied verbatim from the CV. }
+
+    Assessment:
+      type: object
+      required: [requirement_id, status, rationale, evidence]
+      properties:
+        requirement_id: { type: string }
+        status: { type: string, enum: [met, partial, missing] }
+        rationale: { type: string }
+        evidence:
+          type: array
+          items: { $ref: "#/components/schemas/Evidence" }
+
+    MatchReport:
+      description: Same shape as `automate_job.schemas.MatchReport`. Only the fields the GUI uses are required here.
+      type: object
+      required: [score, language, mode, requirements, assessments, gaps, suggestions, warnings]
+      properties:
+        score: { type: number, minimum: 0, maximum: 100 }
+        language: { type: string }
+        mode: { type: string, enum: [llm, heuristic] }
+        requirements:
+          type: array
+          items: { $ref: "#/components/schemas/Requirement" }
+        assessments:
+          type: array
+          items: { $ref: "#/components/schemas/Assessment" }
+        gaps:
+          type: array
+          items: { type: string }
+        suggestions:
+          type: array
+          items: { type: string }
+        critic_rounds: { type: integer }
+        critic_model: { type: [string, "null"] }
+        warnings:
+          type: array
+          items: { type: string }
+        latency_ms: { type: number }

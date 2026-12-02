@@ -14,3 +14,4 @@ data/eval/e2e/jobs/
 reports/labeling/
 reports/**/runs.jsonl
 reports/**/extraction.jsonl
+docs/plano-expansao.md
