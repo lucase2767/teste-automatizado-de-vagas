@@ -19,10 +19,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.4"]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+    "pyyaml>=6.0",
+    "openapi-schema-validator>=0.6",
+    "openapi-spec-validator>=0.7",
+]
 
 [project.scripts]
 automate_job = "automate_job.cli:main"
+vagamatch-nucleo = "automate_job.core_main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
